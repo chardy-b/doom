@@ -112,6 +112,57 @@ class YouTubeTreeDumpTest {
         assertFalse(capture.text.contains("WARNING"))
     }
 
+    private fun context(dumpPackage: String? = YOUTUBE_PACKAGE) = YouTubeCaptureContext(4, "2026-12-01 10:00:00",
+        "15 (API 35)", "Google Pixel", "versionCode 130", "19.45 (1)", "reportViewIds=true", dumpPackage, dumpPackage,
+        YouTubeIdReport(complete = true, player = true, shelf = false), 3)
+
+    @Test fun compactListsOnlyIdOrParentNodesWithShortNames() {
+        val leaf = Fake(txt = "no id leaf")
+        val player = Fake(yt("reel_watch_player"), txt = "a".repeat(50), desc = "Like\nthis")
+        val root = Fake(yt("root"), mutableListOf(Fake(yt("reel_recycler"), mutableListOf(player, leaf))))
+        val dump = YouTubeTreeDumper.dump(root, clock)
+        assertEquals(1, dump.compactSkipped)
+        val lines = dump.compactBody.lines().filter { it.isNotEmpty() }
+        assertEquals(listOf(
+            "FrameLayout #root [0,0][10,10]",
+            " FrameLayout #reel_recycler [0,0][10,10] <<PLAYER",
+            "  FrameLayout #reel_watch_player [0,0][10,10] t=\"" + "a".repeat(30) + "...\" d=\"Like this\" <<PLAYER",
+        ), lines)
+        val compact = YouTubeCaptureFormatter.format(context(), dump).compact
+        assertTrue(compact.startsWith("=== Doom YouTube capture #4 ===\n"))
+        assertTrue(compact.contains("verdict: complete, player=yes, shelf=no -> SHORTS"))
+        assertTrue(compact.contains("known player/shelf IDs (name@depth): reel_recycler@1, reel_watch_player@2"))
+        assertTrue(compact.contains("vs production limits: nodes at depth<=8=4 (budget 128)"))
+        assertTrue(compact.contains("--- compact tree ---\nFrameLayout #root"))
+        assertFalse(compact.contains("TRUNCATED"))
+        assertFalse(compact.contains(YOUTUBE_PACKAGE + ":id/"))
+    }
+
+    @Test fun compactIsCappedForPastingAndMarksTruncation() {
+        val big = Fake(yt("root"), MutableList(YouTubeTreeDumper.MAX_NODES) {
+            Fake(yt("item_with_a_fairly_long_resource_name_$it"), txt = "t".repeat(60), desc = "d".repeat(60))
+        })
+        val capture = YouTubeCaptureFormatter.format(context(), YouTubeTreeDumper.dump(big, clock))
+        assertTrue(capture.text.length > 100_000)
+        assertTrue(capture.compact.length <= YouTubeCaptureFormatter.COMPACT_MAX)
+        assertTrue(capture.compact.length > YouTubeCaptureFormatter.COMPACT_MAX / 2)
+        assertTrue(capture.compact.contains("[COMPACT TRUNCATED: "))
+        assertTrue(capture.compact.contains("full dump: Doom Debug > Share all"))
+        assertTrue(capture.compact.contains("\n[TRUNCATED: size>${YouTubeTreeDumper.MAX_CHARS}chars]\n"))
+        assertTrue(capture.compact.contains("verdict: complete, player=yes, shelf=no -> SHORTS\n"))
+        assertTrue(capture.compact.contains("vs production limits: nodes at depth<=8="))
+    }
+
+    @Test fun nonYouTubeWindowRecordsPackageAndVerdictOnly() {
+        val skipped = "[not dumped: active window is org.telegram.messenger, not YouTube]\n"
+        val dump = YouTubeTreeDumper.dump(null, clock).copy(body = skipped, compactBody = skipped)
+        val capture = YouTubeCaptureFormatter.format(context("org.telegram.messenger"), dump)
+        assertEquals("not YouTube", capture.verdict)
+        assertTrue(capture.compact.contains("WARNING: active window is not YouTube"))
+        assertTrue(capture.compact.contains("verdict: not YouTube\n"))
+        assertTrue(capture.compact.endsWith("--- compact tree ---\n$skipped"))
+    }
+
     @Test fun logKeepsLastTenNewestFirst() {
         val log = YouTubeCaptureLog()
         repeat(12) { val n = log.nextNumber(); log.add(YouTubeCapture(n, "t", "v", 1, "capture $n")) }

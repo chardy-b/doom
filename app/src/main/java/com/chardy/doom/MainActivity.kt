@@ -558,6 +558,7 @@ private fun YouTubeCaptureControls() {
     Frame {
         Text("YOUTUBE SCREEN CAPTURE · DEBUG", color = Gold, fontFamily = FontFamily.Monospace)
         Text("Needs only the Doom accessibility service. While YouTube is open, a small Capture button sits on the right edge. Each tap saves YouTube's full accessibility tree, including on-screen text and descriptions (up to 60 characters each), so Shorts detection can be fixed. The last 10 captures stay in memory until Doom closes; nothing leaves Doom unless you tap Copy or Share all.", color = Paper)
+        Text("Copy with the accessibility button: Settings → Accessibility → Doom observation → turn on Doom observation shortcut, choose Tap accessibility button. Open YouTube, tap the floating accessibility button → capture copied. This works without the Capture button toggle and copies a shorter version for pasting into chat; use Share all for the full capture.", color = Paper)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(
                 checked = Observation.youtubeCaptureButton,

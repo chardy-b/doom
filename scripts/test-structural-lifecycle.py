@@ -274,7 +274,8 @@ class StructuralLifecycleSourceTest(unittest.TestCase):
         config = ET.parse(REPO / "app/src/main/res/xml/accessibility_service_config.xml").getroot()
         self.assertIsNone(config.get(ns + "packageNames"))
         self.assertEqual("typeWindowStateChanged|typeWindowContentChanged", config.get(ns + "accessibilityEventTypes"))
-        self.assertEqual("flagReportViewIds", config.get(ns + "accessibilityFlags"))
+        # WIL-246: the accessibility button is the only extra flag (explicit-tap YouTube capture).
+        self.assertEqual("flagReportViewIds|flagRequestAccessibilityButton", config.get(ns + "accessibilityFlags"))
         self.assertEqual("false", config.get(ns + "isAccessibilityTool"))
 
 

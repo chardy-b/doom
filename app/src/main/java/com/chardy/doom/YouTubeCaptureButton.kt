@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -62,12 +63,23 @@ internal object YouTubeCaptures {
     fun copy(context: Context, capture: YouTubeCapture): String {
         val text = if (capture.text.length <= COPY_LIMIT) capture.text else capture.text.take(COPY_LIMIT) +
             "\n[COPY TRUNCATED at $COPY_LIMIT chars: use Share all for the full capture]\n"
-        return try {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-            clipboard.setPrimaryClip(ClipData.newPlainText("Doom YouTube capture #${capture.number}", text))
+        return if (putClip(context, "Doom YouTube capture #${capture.number}", text)) {
             "Copied capture #${capture.number}" + if (text.length < capture.text.length) " (truncated)" else ""
-        } catch (_: RuntimeException) { "Copy failed. Use Share all instead." }
+        } else "Copy failed. Use Share all instead."
     }
+
+    /** Accessibility-button path: copies the paste-friendly compact variant (<= 12,000 chars). */
+    fun copyCompact(context: Context, capture: YouTubeCapture): String =
+        if (putClip(context, "Doom YouTube capture #${capture.number}", capture.compact)) {
+            "Doom: capture #${capture.number} copied"
+        } else "Doom: capture #${capture.number} saved, copy failed"
+
+    /** The single clipboard write for YouTube captures; only ever reached from an explicit tap. */
+    private fun putClip(context: Context, label: String, text: String): Boolean = try {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        true
+    } catch (_: RuntimeException) { false }
 
     /** Writes one text file to Doom's cache and offers it through the system share sheet. */
     fun share(context: Context): String {
@@ -160,7 +172,7 @@ internal class YouTubeCaptureButton(
             }
             alpha = 0.85f
             contentDescription = "Capture YouTube screen tree"
-            setOnClickListener { capture() }
+            setOnClickListener { capture(copyToClipboard = false) }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -188,8 +200,15 @@ internal class YouTubeCaptureButton(
         manager = null
     }
 
-    private fun capture() {
-        if (capturing) return
+    /**
+     * Shared by the pill and the accessibility button. With [copyToClipboard] the compact variant
+     * is copied and a short Toast confirms it; the capture always joins the last-10 list.
+     */
+    fun capture(copyToClipboard: Boolean) {
+        if (capturing) {
+            if (copyToClipboard) toast("Doom: capture already running")
+            return
+        }
         capturing = true
         val number = YouTubeCaptures.log.nextNumber()
         handler.removeCallbacks(resetLabel)
@@ -204,9 +223,14 @@ internal class YouTubeCaptureButton(
                 capturing = false
                 YouTubeCaptures.add(result)
                 view?.let { it.text = "Saved #$number"; handler.postDelayed(resetLabel, FLASH_MS) }
+                if (copyToClipboard) toast(YouTubeCaptures.copyCompact(service, result))
             }
         }, "doom-youtube-capture")
         worker.start()
+    }
+
+    private fun toast(message: String) {
+        try { Toast.makeText(service, message, Toast.LENGTH_SHORT).show() } catch (_: RuntimeException) { }
     }
 
     /** Runs the production collector first (so its 100 ms budget is not skewed), then the dump. */
@@ -215,8 +239,11 @@ internal class YouTubeCaptureButton(
         val clock = { SystemClock.elapsedRealtime() }
         val collectorRoot = service.rootInActiveWindow
         val collectorPackage = collectorRoot?.packageName?.toString()
+        // Any other active window is recorded by package name only: no collector pass, no dump.
+        val collectorInput = if (collectorRoot == null || collectorPackage == YOUTUBE_PACKAGE) collectorRoot
+            else { collectorRoot.recycle(); null }
         val started = clock()
-        val report = YouTubeIdCollector.collect(collectorRoot?.let(::AndroidYouTubeIdNode), clock)
+        val report = YouTubeIdCollector.collect(collectorInput?.let(::AndroidYouTubeIdNode), clock)
         val collectorMs = clock() - started
         val dumpRoot = service.rootInActiveWindow
         val dumpPackage = dumpRoot?.packageName?.toString()
@@ -225,7 +252,8 @@ internal class YouTubeCaptureButton(
             YouTubeTreeDumper.dump(dumpRoot?.let(::AndroidDebugTreeNode), clock)
         } else {
             dumpRoot.recycle()
-            YouTubeTreeDumper.dump(null, clock).copy(body = "[not dumped: active window is $dumpPackage, not YouTube]\n")
+            val skipped = "[not dumped: active window is $dumpPackage, not YouTube]\n"
+            YouTubeTreeDumper.dump(null, clock).copy(body = skipped, compactBody = skipped)
         }
         val context = YouTubeCaptureContext(
             number = number,

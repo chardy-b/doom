@@ -36,6 +36,12 @@ internal data class YouTubeTreeDump(
     val invalidIds: Int,
     val firstInvalidId: String?,
     val nullChildren: Int,
+    /** Paste-friendly variant: only nodes with an ID or children, short names, text/desc <= 30. */
+    val compactBody: String = "",
+    /** Leaf nodes without an ID left out of [compactBody]. */
+    val compactSkipped: Int = 0,
+    /** Compact lines dropped because [compactBody] reached [YouTubeTreeDumper.COMPACT_BODY_MAX]. */
+    val compactDropped: Int = 0,
 )
 
 internal object YouTubeTreeDumper {
@@ -43,6 +49,8 @@ internal object YouTubeTreeDumper {
     const val MAX_DEPTH = 60
     const val MAX_CHARS = 300_000
     const val MAX_FIELD = 60
+    const val COMPACT_FIELD = 30
+    const val COMPACT_BODY_MAX = 12_000
     const val TIMEOUT_MS = 5_000L
     /** Mirrors YouTubeIdCollector's private limits for the header explanation only. */
     const val PRODUCTION_MAX_NODES = 128
@@ -53,6 +61,9 @@ internal object YouTubeTreeDumper {
     /** Takes ownership of [root] and recycles every node it obtains, on every exit path. */
     fun dump(root: DebugTreeNode?, now: () -> Long): YouTubeTreeDump {
         val body = StringBuilder()
+        val compact = StringBuilder()
+        var compactSkipped = 0
+        var compactDropped = 0
         val truncation = linkedSetOf<String>()
         val known = mutableListOf<String>()
         val shortsLike = linkedMapOf<String, Int>()
@@ -121,6 +132,26 @@ internal object YouTubeTreeDumper {
                 }
             }
             if (!emit(line)) return
+            if (id == null && children <= 0) compactSkipped++ else {
+                val compactLine = buildString {
+                    repeat(depth) { append(' ') }
+                    append(shortClass(node.className()))
+                    if (shortId != null) append(" #").append(clip(shortId))
+                    if (pkg != YOUTUBE_PACKAGE) append(" pkg=").append(clip(pkg ?: "null"))
+                    append(' ').append(node.bounds())
+                    node.text()?.let { append(" t=\"").append(clip(it, COMPACT_FIELD)).append('"') }
+                    node.description()?.let { append(" d=\"").append(clip(it, COMPACT_FIELD)).append('"') }
+                    when (marker) {
+                        YouTubeMarker.PLAYER -> append(" <<PLAYER")
+                        YouTubeMarker.SHELF -> append(" <<SHELF")
+                        YouTubeMarker.INVALID -> append(" <<INVALID")
+                        YouTubeMarker.OTHER -> Unit
+                    }
+                }
+                if (compactDropped == 0 && compact.length + compactLine.length + 1 <= COMPACT_BODY_MAX) {
+                    compact.append(compactLine).append('\n')
+                } else compactDropped++
+            }
             if (children <= 0) return
             if (depth >= MAX_DEPTH) {
                 truncation += "depth>$MAX_DEPTH"
@@ -141,6 +172,7 @@ internal object YouTubeTreeDumper {
 
         if (root == null) {
             body.append("[no root: rootInActiveWindow returned null]\n")
+            compact.append("[no root: rootInActiveWindow returned null]\n")
         } else {
             try { visit(root, 0) }
             catch (failure: RuntimeException) { truncation += "error:${failure.javaClass.simpleName}" }
@@ -151,16 +183,23 @@ internal object YouTubeTreeDumper {
             body.toString(), nodes, maxDepth, truncation.toList(), known,
             shortsLike.map { (name, depth) -> "$name@$depth" }, within, deeper,
             foreign, firstForeign, invalid, firstInvalid, nulls,
+            compact.toString(), compactSkipped, compactDropped,
         )
     }
 
     private fun recycle(node: DebugTreeNode) { try { node.recycle() } catch (_: RuntimeException) { } }
 
-    fun clip(value: CharSequence?): String {
+    /** Short class name after the last '.', e.g. `android.widget.FrameLayout` -> `FrameLayout`. */
+    fun shortClass(value: CharSequence?): String {
+        val name = value?.toString() ?: return "?"
+        return clip(name.substringAfterLast('.').ifEmpty { name })
+    }
+
+    fun clip(value: CharSequence?, max: Int = MAX_FIELD): String {
         if (value == null) return ""
         val out = StringBuilder()
         for (c in value) {
-            if (out.length >= MAX_FIELD) return out.append("...").toString()
+            if (out.length >= max) return out.append("...").toString()
             out.append(if (c < ' ' || c == '"' || c == '\u007f') ' ' else c)
         }
         return out.toString()
@@ -187,16 +226,58 @@ internal data class YouTubeCapture(
     val verdict: String,
     val nodes: Int,
     val text: String,
+    /** Paste-friendly variant (<= [YouTubeCaptureFormatter.COMPACT_MAX] chars) for the accessibility button. */
+    val compact: String = text,
 )
 
 internal object YouTubeCaptureFormatter {
+    /** Fits about three Telegram messages (4,096 chars each). */
+    const val COMPACT_MAX = 12_000
+    private const val COMPACT_TRAILER_RESERVE = 200
+
+    fun verdict(context: YouTubeCaptureContext): String =
+        if (context.dumpRootPackage != null && context.dumpRootPackage != YOUTUBE_PACKAGE) "not YouTube"
+        else verdict(context.collector)
+
     fun verdict(report: YouTubeIdReport): String =
         "${if (report.complete) "complete" else "INCOMPLETE"}, player=${yes(report.player)}, shelf=${yes(report.shelf)}" +
             " -> ${if (YouTubeShortsClassifier.isPlayer(report)) "SHORTS" else "not Shorts"}"
 
     fun format(context: YouTubeCaptureContext, dump: YouTubeTreeDump): YouTubeCapture {
+        val full = header(context, dump) +
+            "line format: class id=... n=childCount [l,t][r,b] V=visible C=clickable S=scrollable text/desc<=60\n" +
+            "--- tree ---\n" + dump.body
+        return YouTubeCapture(context.number, context.timestamp, verdict(context), dump.nodes, full, compact(context, dump))
+    }
+
+    /** Header + verdict + markers + limits, then the compact node list, hard-capped at [COMPACT_MAX]. */
+    fun compact(context: YouTubeCaptureContext, dump: YouTubeTreeDump): String {
+        val head = header(context, dump) +
+            "compact: depth-indented Class #id [l,t][r,b] t/d=text/desc<=${YouTubeTreeDumper.COMPACT_FIELD}; " +
+            "${dump.compactSkipped} leaf nodes without id omitted; full dump: Doom Debug > Share all\n" +
+            "--- compact tree ---\n"
+        val budget = (COMPACT_MAX - head.length - COMPACT_TRAILER_RESERVE).coerceAtLeast(0)
+        val lines = dump.compactBody.lineSequence().filter { it.isNotEmpty() }.toList()
+        val out = StringBuilder(head)
+        var shown = 0
+        for (line in lines) {
+            if (out.length - head.length + line.length + 1 > budget) break
+            out.append(line).append('\n')
+            shown++
+        }
+        val omitted = lines.size - shown + dump.compactDropped
+        if (omitted > 0) out.append("[COMPACT TRUNCATED: ").append(omitted)
+            .append(" more lines; full dump: Doom Debug > Share all]\n")
+        if (dump.truncation.isNotEmpty()) out.append("[TRUNCATED: ").append(dump.truncation.joinToString(", ")).append("]\n")
+        val text = out.toString()
+        if (text.length <= COMPACT_MAX) return text
+        val marker = "\n[COMPACT TRUNCATED at $COMPACT_MAX chars]\n"
+        return text.take(COMPACT_MAX - marker.length) + marker
+    }
+
+    private fun header(context: YouTubeCaptureContext, dump: YouTubeTreeDump): String {
         val c = context.collector
-        val header = buildString {
+        return buildString {
             append("=== Doom YouTube capture #").append(context.number).append(" ===\n")
             append("time: ").append(context.timestamp).append('\n')
             append("android: ").append(context.android).append(", device: ").append(context.device).append('\n')
@@ -211,7 +292,7 @@ internal object YouTubeCaptureFormatter {
                 .append(c.complete).append(" player=").append(c.player).append(" shelf=").append(c.shelf)
                 .append(" isPlayer=").append(YouTubeShortsClassifier.isPlayer(c))
                 .append(" (").append(context.collectorMs).append(" ms)\n")
-            append("verdict: ").append(verdict(c)).append('\n')
+            append("verdict: ").append(verdict(context)).append('\n')
             append("known player/shelf IDs (name@depth): ")
                 .append(dump.knownIds.ifEmpty { listOf("none") }.joinToString(", ")).append('\n')
             append("other reel/shorts IDs (name@depth): ")
@@ -224,10 +305,7 @@ internal object YouTubeCaptureFormatter {
                 .append(" foreignPkg=").append(dump.foreignNodes).append(dump.firstForeignPackage?.let { " (first $it)" } ?: "")
                 .append(" invalidIds=").append(dump.invalidIds).append(dump.firstInvalidId?.let { " (first $it)" } ?: "")
                 .append(" nullChildren=").append(dump.nullChildren).append('\n')
-            append("line format: class id=... n=childCount [l,t][r,b] V=visible C=clickable S=scrollable text/desc<=60\n")
-            append("--- tree ---\n")
         }
-        return YouTubeCapture(context.number, context.timestamp, verdict(c), dump.nodes, header + dump.body)
     }
 
     private fun yes(value: Boolean) = if (value) "yes" else "no"
