@@ -544,9 +544,46 @@ private fun Debug(
         feedback?.let { Text(it, color = Gold) }
         Text("Arm immediately before reproducing one episode. If no report is available, do not file structural conclusions. Review a trace or report before copying; clipboard data leaves Doom and must be cleared separately.", color = Paper)
     }
+    YouTubeCaptureControls()
     Text("DEVICE PROOF · PENDING", color = Gold)
     Text("No verified Instagram screen mapping or DM route is claimed. This diagnostic does not protect you from scrolling and is not rollout-ready. Disable or uninstall at any time.", color = Paper)
     Text("Build ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", color = Gold, fontFamily = FontFamily.Monospace)
+}
+
+@Composable
+private fun YouTubeCaptureControls() {
+    val context = LocalContext.current
+    var feedback by remember { mutableStateOf<String?>(null) }
+    val captures = YouTubeCaptures.items
+    Frame {
+        Text("YOUTUBE SCREEN CAPTURE · DEBUG", color = Gold, fontFamily = FontFamily.Monospace)
+        Text("Needs only the Doom accessibility service. While YouTube is open, a small Capture button sits on the right edge. Each tap saves YouTube's full accessibility tree, including on-screen text and descriptions (up to 60 characters each), so Shorts detection can be fixed. The last 10 captures stay in memory until Doom closes; nothing leaves Doom unless you tap Copy or Share all.", color = Paper)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(
+                checked = Observation.youtubeCaptureButton,
+                onCheckedChange = { Observation.setYouTubeCaptureButton(context, it) },
+                modifier = Modifier.testTag("youtube_capture_switch")
+                    .semantics { contentDescription = "YouTube capture button" },
+            )
+            Text("YouTube capture button", Modifier.padding(start = 12.dp), color = Paper, fontSize = 18.sp)
+        }
+        Text(if (Observation.connected) "Accessibility service connected" else "Accessibility service not connected", color = Gold)
+        if (captures.isEmpty()) Text("No captures yet.", color = Paper)
+        captures.forEach { capture ->
+            Text(
+                "#${capture.number} · ${capture.time}\n${capture.verdict} · ${capture.nodes} nodes",
+                color = Paper,
+                fontFamily = FontFamily.Monospace,
+            )
+            Action("Copy #${capture.number}") { feedback = YouTubeCaptures.copy(context, capture) }
+        }
+        Action("Share all", enabled = captures.isNotEmpty()) { feedback = YouTubeCaptures.share(context) }
+        Action("Clear captures", enabled = captures.isNotEmpty()) {
+            YouTubeCaptures.clear()
+            feedback = "Captures cleared."
+        }
+        feedback?.let { Text(it, color = Gold) }
+    }
 }
 
 @Composable

@@ -290,7 +290,11 @@ class StructuralLifecycleSourceTest(unittest.TestCase):
         import re
         production = REPO / "app/src/main/java/com/chardy/doom"
         files = {p.name: p.read_text() for p in production.glob("*.kt")}
-        self.assertEqual(1, sum(source.count("setPrimaryClip(") for source in files.values()))
+        # The debug-only YouTube capture Copy button is the single separate clipboard write.
+        self.assertEqual(1, sum(source.count("setPrimaryClip(") for name, source in files.items()
+                                if name != "YouTubeCaptureButton.kt"))
+        self.assertEqual(1, files["YouTubeCaptureButton.kt"].count("setPrimaryClip("))
+        self.assertNotIn("SanitizedStructuralReport", files["YouTubeCaptureButton.kt"])
         self.assertEqual(1, sum(source.count("Observation.copyReport(context)") for source in files.values()))
         ui = files["MainActivity.kt"]
         self.assertIn('Action("COPY REVIEWED REPORT", enabled = Observation.canCopy) { Observation.copyReport(context) }', ui)
@@ -522,7 +526,8 @@ class StructuralLifecycleSourceTest(unittest.TestCase):
         self.assertIn("fun overlayDiagnosticStatus()", observation)
         self.assertIn("fun copyCurrentReportFromOverlay(context: Context)", observation)
         self.assertEqual(1, sum(path.read_text().count("setPrimaryClip(") for path in
-                                 (REPO / "app/src/main/java/com/chardy/doom").glob("*.kt")))
+                                 (REPO / "app/src/main/java/com/chardy/doom").glob("*.kt")
+                                 if path.name != "YouTubeCaptureButton.kt"))
 
     def test_build_identity_is_generated_and_not_hard_coded(self):
         gradle = (REPO / "app/build.gradle.kts").read_text()

@@ -84,8 +84,12 @@ class RemovalTracePrivacyTest(unittest.TestCase):
     def test_trace_copy_is_only_explicit_and_separate_from_structural_report(self):
         observation = (ROOT / "app/src/main/java/com/chardy/doom/Observation.kt").read_text()
         activity = (ROOT / "app/src/main/java/com/chardy/doom/MainActivity.kt").read_text()
+        # The only other clipboard write is the explicit, debug-only YouTube capture Copy button.
         self.assertEqual(1, sum(p.read_text().count("setPrimaryClip(") for p in
-                                (ROOT / "app/src/main/java/com/chardy/doom").glob("*.kt")))
+                                (ROOT / "app/src/main/java/com/chardy/doom").glob("*.kt")
+                                if p.name != "YouTubeCaptureButton.kt"))
+        self.assertEqual(1, (ROOT / "app/src/main/java/com/chardy/doom/YouTubeCaptureButton.kt")
+                         .read_text().count("setPrimaryClip("))
         copy = observation.split("internal fun copyRemovalTrace", 1)[1].split("/** Explicit overlay", 1)[0]
         self.assertIn("snapshot.serializeAscii()", copy)
         self.assertIn('Action("COPY REMOVAL TRACE"', activity)

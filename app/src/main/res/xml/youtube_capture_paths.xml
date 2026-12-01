@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only YouTube capture share file (WIL-246); cache only, shared via an explicit tap. -->
+<paths>
+    <cache-path name="youtube_captures" path="youtube-captures/" />
+</paths>
