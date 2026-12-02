@@ -40,8 +40,9 @@ internal object YouTubeIdSanitizer {
 }
 
 internal object YouTubeIdCollector {
-    private const val MAX_NODES = 128
-    private const val MAX_DEPTH = 8
+    const val MAX_NODES = 128
+    /** Real Shorts trees reach depth 9-10 (online and offline captures, YouTube 21.47); 12 leaves headroom. */
+    const val MAX_DEPTH = 12
     private const val TIMEOUT_MS = 100L
 
     /** Takes ownership of root and every acquired child, including all exceptional exits. */

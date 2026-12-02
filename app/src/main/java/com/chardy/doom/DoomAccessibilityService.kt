@@ -65,6 +65,8 @@ class DoomAccessibilityService : AccessibilityService() {
 
         fun cancelYouTubeReminder() { instance?.youtube?.cancel() }
 
+        fun hideYouTubeCaptureButton() { instance?.youtubeCapture?.hide() }
+
         fun disableObservation() {
             instance?.requestDisable()
             Observation.connected = false
@@ -89,6 +91,12 @@ class DoomAccessibilityService : AccessibilityService() {
             updater = { manager, view, params -> overlayWindowUpdater(manager, view, params) },
             now = { monotonicClock() },
         )
+    }
+    /** Debug-only YouTube capture pill; independent of Instagram consents and Shorts reminders. */
+    private val youtubeCapture by lazy {
+        YouTubeCaptureButton(this, handler) {
+            bound && !behaviorStopped && !disableWhenDetached && Observation.connected && Observation.youtubeCaptureButton
+        }
     }
     private var monotonicClock: () -> Long = { SystemClock.elapsedRealtime() }
     private val entryGate = InstagramEntryGate(
@@ -197,6 +205,7 @@ class DoomAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         try {
+            youtubeCapture.onEvent(event?.packageName, event?.eventType ?: 0, event?.className)
             if (behaviorStopped || !RetiringOverlayCleanup.barrier.canAdmit()) return
             // A YouTube owner must detach before Instagram can install any replacement windows.
             if (youtube.ownsWindows && !YouTubeIdSanitizer.exact(event?.packageName, YOUTUBE_PACKAGE) &&
@@ -1782,6 +1791,7 @@ class DoomAccessibilityService : AccessibilityService() {
             StructuralSanitizer.isExactAscii(event.className, MainActivity::class.java.name)
 
     override fun onInterrupt() {
+        youtubeCapture.hide()
         youtube.cancel()
         endTimerSession()
         timerSafetyVeto = true
@@ -1808,6 +1818,7 @@ class DoomAccessibilityService : AccessibilityService() {
     private fun requestDisable() {
         disableWhenDetached = true
         behaviorStopped = true
+        youtubeCapture.hide()
         youtube.cancel()
         cancelAndBypass()
         maybeDisableAfterDetach()
@@ -1832,6 +1843,7 @@ class DoomAccessibilityService : AccessibilityService() {
     private fun disconnect() {
         bound = false
         behaviorStopped = true
+        youtubeCapture.hide()
         endTimerSession()
         timerSafetyVeto = true
         stopTimerCallbacks()

@@ -15,6 +15,9 @@ object Observation {
     internal const val SESSION_TIMER_ENABLED_KEY = "instagram_session_timer_enabled_v1"
     internal const val YOUTUBE_SHORTS_ENABLED_KEY = "youtube_shorts_reminders_v1"
     var youtubeShortsEnabled by mutableStateOf(false)
+    /** Debug-only YouTube capture pill; needs only the accessibility service, no other consent. */
+    internal const val YOUTUBE_CAPTURE_BUTTON_KEY = "youtube_capture_button_v1"
+    var youtubeCaptureButton by mutableStateOf(false)
         private set
     var gateConsent by mutableStateOf(false)
         private set
@@ -62,6 +65,7 @@ object Observation {
         gateConsent = prefs.getBoolean(ENTRY_GATE_CONSENT_KEY, false)
         sessionTimerEnabled = prefs.getBoolean(SESSION_TIMER_ENABLED_KEY, true)
         youtubeShortsEnabled = prefs.getBoolean(YOUTUBE_SHORTS_ENABLED_KEY, false)
+        youtubeCaptureButton = prefs.getBoolean(YOUTUBE_CAPTURE_BUTTON_KEY, false)
         if (!consent) clear()
     }
 
@@ -87,6 +91,13 @@ object Observation {
             .putBoolean(YOUTUBE_SHORTS_ENABLED_KEY, enabled).apply()
         youtubeShortsEnabled = enabled
         if (!enabled) DoomAccessibilityService.cancelYouTubeReminder()
+    }
+
+    fun setYouTubeCaptureButton(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("consent", Context.MODE_PRIVATE).edit()
+            .putBoolean(YOUTUBE_CAPTURE_BUTTON_KEY, enabled).apply()
+        youtubeCaptureButton = enabled
+        if (!enabled) DoomAccessibilityService.hideYouTubeCaptureButton()
     }
 
     fun setGateConsent(context: Context, accepted: Boolean) {

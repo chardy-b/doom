@@ -59,8 +59,20 @@ class YouTubeShortsTest {
         assertFalse(YouTubeIdCollector.collect(foreign, { 0L }).complete)
         assertEquals(1, foreign.releases)
         var deep = Node(id("reel_watch_player"))
-        repeat(9) { deep = Node(children = listOf(deep)) }
+        repeat(YouTubeIdCollector.MAX_DEPTH + 1) { deep = Node(children = listOf(deep)) }
         assertFalse(YouTubeIdCollector.collect(deep, { 0L }).complete)
+    }
+
+    /** Shape of real Shorts captures: player IDs at depth 6-7, plain children down to depth 10. */
+    @Test fun realShortsTreeDeeperThanEightIsCompletePlayer() {
+        var leaf = Node(null)
+        repeat(2) { leaf = Node(null, children = listOf(leaf)) }          // depth 8-9 wrappers, depth 10 leaf
+        val page = Node(id("reel_player_page_container"), children = listOf(leaf))
+        var root = Node(id("reel_recycler"), children = listOf(page))     // depth 6
+        repeat(6) { root = Node(null, children = listOf(root)) }
+        val report = YouTubeIdCollector.collect(root, { 0L })
+        assertTrue(report.complete)
+        assertTrue(YouTubeShortsClassifier.isPlayer(report))
     }
 
     @Test fun timeoutRollbackMissingChildAndReadFailuresFailOpen() {

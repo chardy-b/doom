@@ -11,6 +11,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[1]
 MAIN = [
     "YouTubeShorts.kt",
+    "YouTubeTreeDump.kt",
     "OverlayWindowRemover.kt",
     "OverlayRemovalRetryLoop.kt",
     "GateOverlayWindowLayout.kt",
@@ -31,6 +32,7 @@ MAIN = [
 ]
 TESTS = [
     "YouTubeShortsTest.kt",
+    "YouTubeTreeDumpTest.kt",
     "OverlayWindowRemoverTest.kt",
     "OverlayRemovalRetryLoopTest.kt",
     "GateOverlayWindowLayoutTest.kt",
@@ -50,6 +52,7 @@ TESTS = [
 ]
 TEST_CLASSES = [
     "com.chardy.doom.YouTubeShortsTest",
+    "com.chardy.doom.YouTubeTreeDumpTest",
     "com.chardy.doom.OverlayWindowRemoverTest",
     "com.chardy.doom.OverlayRemovalRetryLoopTest",
     "com.chardy.doom.GateOverlayWindowLayoutTest",
