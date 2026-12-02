@@ -132,7 +132,7 @@ class YouTubeTreeDumpTest {
         assertTrue(compact.startsWith("=== Doom YouTube capture #4 ===\n"))
         assertTrue(compact.contains("verdict: complete, player=yes, shelf=no -> SHORTS"))
         assertTrue(compact.contains("known player/shelf IDs (name@depth): reel_recycler@1, reel_watch_player@2"))
-        assertTrue(compact.contains("vs production limits: nodes at depth<=8=4 (budget 128)"))
+        assertTrue(compact.contains("vs production limits: nodes at depth<=${YouTubeIdCollector.MAX_DEPTH}=4 (budget 128)"))
         assertTrue(compact.contains("--- compact tree ---\nFrameLayout #root"))
         assertFalse(compact.contains("TRUNCATED"))
         assertFalse(compact.contains(YOUTUBE_PACKAGE + ":id/"))
@@ -150,7 +150,7 @@ class YouTubeTreeDumpTest {
         assertTrue(capture.compact.contains("full dump: Doom Debug > Share all"))
         assertTrue(capture.compact.contains("\n[TRUNCATED: size>${YouTubeTreeDumper.MAX_CHARS}chars]\n"))
         assertTrue(capture.compact.contains("verdict: complete, player=yes, shelf=no -> SHORTS\n"))
-        assertTrue(capture.compact.contains("vs production limits: nodes at depth<=8="))
+        assertTrue(capture.compact.contains("vs production limits: nodes at depth<=${YouTubeIdCollector.MAX_DEPTH}="))
     }
 
     @Test fun nonYouTubeWindowRecordsPackageAndVerdictOnly() {

@@ -52,9 +52,9 @@ internal object YouTubeTreeDumper {
     const val COMPACT_FIELD = 30
     const val COMPACT_BODY_MAX = 12_000
     const val TIMEOUT_MS = 5_000L
-    /** Mirrors YouTubeIdCollector's private limits for the header explanation only. */
-    const val PRODUCTION_MAX_NODES = 128
-    const val PRODUCTION_MAX_DEPTH = 8
+    /** YouTubeIdCollector's limits, reused for the header explanation only. */
+    const val PRODUCTION_MAX_NODES = YouTubeIdCollector.MAX_NODES
+    const val PRODUCTION_MAX_DEPTH = YouTubeIdCollector.MAX_DEPTH
     private const val MAX_LISTED_IDS = 40
     private const val ID_PREFIX = "$YOUTUBE_PACKAGE:id/"
 
