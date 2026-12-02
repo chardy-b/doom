@@ -1,6 +1,5 @@
 package com.chardy.doom
 
-import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.res.Configuration
@@ -15,7 +14,6 @@ import android.view.Gravity
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 
 private const val SAFE_FOREIGN_PACKAGE = "__foreign__"
 
@@ -99,36 +97,6 @@ class DoomAccessibilityService : AccessibilityService() {
         YouTubeCaptureButton(this, handler) {
             bound && !behaviorStopped && !disableWhenDetached && Observation.connected && Observation.youtubeCaptureButton
         }
-    }
-    /**
-     * Accessibility-button (shortcut) capture: same capture as the pill, then copies the compact
-     * variant. Needs only a connected service; no Debug toggle, Instagram or YouTube consent.
-     */
-    private val captureShortcut = object : AccessibilityButtonController.AccessibilityButtonCallback() {
-        override fun onClicked(controller: AccessibilityButtonController) {
-            try {
-                if (bound && !behaviorStopped && !disableWhenDetached && Observation.connected) {
-                    youtubeCapture.capture(copyToClipboard = true)
-                } else {
-                    Toast.makeText(this@DoomAccessibilityService, "Doom: capture unavailable right now", Toast.LENGTH_SHORT).show()
-                }
-            } catch (_: RuntimeException) { }
-        }
-    }
-    private var captureShortcutRegistered = false
-
-    private fun registerCaptureShortcut() {
-        if (captureShortcutRegistered) return
-        try {
-            accessibilityButtonController.registerAccessibilityButtonCallback(captureShortcut, handler)
-            captureShortcutRegistered = true
-        } catch (_: RuntimeException) { }
-    }
-
-    private fun unregisterCaptureShortcut() {
-        if (!captureShortcutRegistered) return
-        captureShortcutRegistered = false
-        try { accessibilityButtonController.unregisterAccessibilityButtonCallback(captureShortcut) } catch (_: RuntimeException) { }
     }
     private var monotonicClock: () -> Long = { SystemClock.elapsedRealtime() }
     private val entryGate = InstagramEntryGate(
@@ -233,7 +201,6 @@ class DoomAccessibilityService : AccessibilityService() {
         // Android owns whether the service is enabled. A fresh install has no report consent yet;
         // remain connected but inert until Doom receives that explicit in-app consent.
         Observation.connected = true
-        registerCaptureShortcut()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -1825,7 +1792,6 @@ class DoomAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         youtubeCapture.hide()
-        unregisterCaptureShortcut()
         youtube.cancel()
         endTimerSession()
         timerSafetyVeto = true
@@ -1853,7 +1819,6 @@ class DoomAccessibilityService : AccessibilityService() {
         disableWhenDetached = true
         behaviorStopped = true
         youtubeCapture.hide()
-        unregisterCaptureShortcut()
         youtube.cancel()
         cancelAndBypass()
         maybeDisableAfterDetach()
@@ -1879,7 +1844,6 @@ class DoomAccessibilityService : AccessibilityService() {
         bound = false
         behaviorStopped = true
         youtubeCapture.hide()
-        unregisterCaptureShortcut()
         endTimerSession()
         timerSafetyVeto = true
         stopTimerCallbacks()

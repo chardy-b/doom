@@ -68,7 +68,7 @@ internal object YouTubeCaptures {
         } else "Copy failed. Use Share all instead."
     }
 
-    /** Accessibility-button path: copies the paste-friendly compact variant (<= 12,000 chars). */
+    /** Capture-pill tap: copies the paste-friendly compact variant (<= 12,000 chars). */
     fun copyCompact(context: Context, capture: YouTubeCapture): String =
         if (putClip(context, "Doom YouTube capture #${capture.number}", capture.compact)) {
             "Doom: capture #${capture.number} copied"
@@ -172,7 +172,7 @@ internal class YouTubeCaptureButton(
             }
             alpha = 0.85f
             contentDescription = "Capture YouTube screen tree"
-            setOnClickListener { capture(copyToClipboard = false) }
+            setOnClickListener { capture(copyToClipboard = true) }
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
